@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Drive Gauge
+Comment=Shows how full each drive is; click to open it
+Exec=cosmic-applet-drive-gauge
+Icon=drive-harddisk
+Terminal=false
+Categories=COSMIC;
+NoDisplay=true
+X-CosmicApplet=true
