@@ -7,6 +7,7 @@ use std::process::Command;
 pub struct Drive {
     pub name: String,
     pub path: String,
+    pub zfs: bool,
     pub used: u64,
     pub free: u64,
 }
@@ -22,14 +23,19 @@ impl Drive {
     }
 }
 
+/// What identifies a drive: the ZFS pool, or the partition
+pub fn key(m: &Mount) -> String {
+    if m.zfs { m.source.split('/').next().unwrap_or_default().to_string() } else { m.source.clone() }
+}
+
 /// One entry per ZFS pool or partition, at its topmost folder.
 pub fn pick(mounts: Vec<Mount>) -> Vec<(String, Mount)> {
     let mut found: Vec<(String, Mount)> = Vec::new();
-    for m in mounts {
+    for m in mounts.into_iter().filter(|m| m.local) {
         if m.path == "/efi" || m.path == "/boot" || m.path.starts_with("/boot/") {
             continue;
         }
-        let key = if m.zfs { m.source.split('/').next().unwrap_or_default().to_string() } else { m.source.clone() };
+        let key = key(&m);
         match found.iter_mut().find(|(k, _)| *k == key) {
             Some((_, old)) => if m.path.len() < old.path.len() { *old = m },
             None => found.push((key, m)),
@@ -40,12 +46,12 @@ pub fn pick(mounts: Vec<Mount>) -> Vec<(String, Mount)> {
 }
 
 pub fn scan() -> Vec<Drive> {
-    pick(mounts::local())
+    pick(mounts::all())
         .into_iter()
         .filter_map(|(key, m)| {
             let (used, free) = if m.zfs { pool_space(&key) } else { None }.or_else(|| fs_space(&m.path))?;
             let name = key.rsplit('/').next().unwrap_or(&key).to_string();
-            Some(Drive { name, path: m.path, used, free })
+            Some(Drive { name, path: m.path, zfs: m.zfs, used, free })
         })
         .collect()
 }
@@ -89,7 +95,7 @@ mod tests {
 
     #[test]
     fn percent() {
-        let d = |used, free| Drive { name: "x".into(), path: "/".into(), used, free }.percent();
+        let d = |used, free| Drive { name: "x".into(), path: "/".into(), zfs: false, used, free }.percent();
         assert_eq!((d(0, 0), d(1, 3), d(5, 0)), (0, 25, 100));
     }
 }

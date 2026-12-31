@@ -1,4 +1,4 @@
-//! Local drives, read from /proc/self/mounts. Network shares are skipped, so a sleeping server can't hang the applet.
+//! Local drives, read from /proc/self/mounts. Only this list is read, never the folders, so a sleeping server can't hang the applet.
 
 const LOCAL: &[&str] = &["zfs", "ext4", "ext3", "ext2", "btrfs", "xfs", "f2fs", "vfat", "exfat", "ntfs3", "fuseblk", "bcachefs"];
 
@@ -8,9 +8,11 @@ pub struct Mount {
     pub source: String,
     pub path: String,
     pub zfs: bool,
+    /// False for network shares and system folders such as /proc
+    pub local: bool,
 }
 
-pub fn local() -> Vec<Mount> {
+pub fn all() -> Vec<Mount> {
     parse(&std::fs::read_to_string("/proc/self/mounts").unwrap_or_default())
 }
 
@@ -19,10 +21,11 @@ pub fn parse(text: &str) -> Vec<Mount> {
         .filter_map(|line| {
             let mut f = line.split(' ');
             let (source, path, kind) = (f.next()?, f.next()?, f.next()?);
-            LOCAL.contains(&kind).then(|| Mount {
+            Some(Mount {
                 source: unescape(source),
                 path: unescape(path),
                 zfs: kind == "zfs",
+                local: LOCAL.contains(&kind),
             })
         })
         .collect()
